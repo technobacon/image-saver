@@ -63,7 +63,8 @@ public class MainForm : Form
         {
             Dock = DockStyle.Fill,
             TextAlign = ContentAlignment.MiddleCenter,
-            Text = "Drag && drop a file here\nor press Ctrl+V to paste a screenshot\n\n" +
+            Text = "Drag && drop a file, or an image straight off a webpage, here\n" +
+                   "or press Ctrl+V to paste a screenshot\n\n" +
                    "Global hotkey Ctrl+Alt+V also works while minimized to the tray.",
         };
         _dropPanel = new Panel
@@ -240,7 +241,9 @@ public class MainForm : Form
 
     private void DropPanel_DragEnter(object? sender, DragEventArgs e)
     {
-        if (e.Data is not null && (e.Data.GetDataPresent(DataFormats.FileDrop) || e.Data.GetDataPresent(DataFormats.Bitmap)))
+        if (e.Data is not null && (e.Data.GetDataPresent(DataFormats.FileDrop) ||
+                                    e.Data.GetDataPresent(DataFormats.Bitmap) ||
+                                    VirtualFileDataExtractor.IsAvailable(e.Data)))
         {
             e.Effect = DragDropEffects.Copy;
             _dropPanel.BackColor = Color.LightSteelBlue;
@@ -273,6 +276,16 @@ public class MainForm : Form
             foreach (var path in paths)
             {
                 if (SaveDroppedFile(path))
+                {
+                    savedCount++;
+                }
+            }
+        }
+        else if (VirtualFileDataExtractor.IsAvailable(e.Data))
+        {
+            foreach (var (fileName, bytes) in VirtualFileDataExtractor.Extract(e.Data))
+            {
+                if (SaveVirtualFile(fileName, bytes))
                 {
                     savedCount++;
                 }
@@ -330,6 +343,39 @@ public class MainForm : Form
         NotifySaved(destination);
     }
 
+    private bool SaveVirtualFile(string fileName, byte[] bytes)
+    {
+        try
+        {
+            try
+            {
+                using var stream = new MemoryStream(bytes);
+                using var image = Image.FromStream(stream);
+                var baseName = string.IsNullOrWhiteSpace(fileName) ? NewScreenshotName() : Path.GetFileNameWithoutExtension(fileName);
+                SaveImageAsPng(image, baseName);
+                return true;
+            }
+            catch
+            {
+                // Not a recognizable image; save the raw bytes with their original name/extension.
+                var baseName = Path.GetFileNameWithoutExtension(fileName);
+                var extension = Path.GetExtension(fileName);
+                if (string.IsNullOrWhiteSpace(baseName)) baseName = NewScreenshotName();
+                if (string.IsNullOrWhiteSpace(extension)) extension = ".bin";
+
+                var destination = GetUniqueFilePath(baseName, extension);
+                File.WriteAllBytes(destination, bytes);
+                NotifySaved(destination);
+                return true;
+            }
+        }
+        catch (Exception ex)
+        {
+            _trayIcon.ShowBalloonTip(4000, "Image Saver", $"Failed to save {fileName}: {ex.Message}", ToolTipIcon.Error);
+            return false;
+        }
+    }
+
     private void TrySaveClipboardImage()
     {
         try
@@ -340,6 +386,24 @@ public class MainForm : Form
                 if (image is not null)
                 {
                     SaveImageAsPng(image, NewScreenshotName());
+                    return;
+                }
+            }
+
+            var dataObject = Clipboard.GetDataObject();
+            if (VirtualFileDataExtractor.IsAvailable(dataObject))
+            {
+                var savedAny = false;
+                foreach (var (fileName, bytes) in VirtualFileDataExtractor.Extract(dataObject!))
+                {
+                    if (SaveVirtualFile(fileName, bytes))
+                    {
+                        savedAny = true;
+                    }
+                }
+
+                if (savedAny)
+                {
                     return;
                 }
             }

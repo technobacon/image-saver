@@ -3,6 +3,7 @@
 A tiny Windows tray app for saving images fast.
 
 - **Drag & drop** any file onto the window: images are converted and saved as PNG; other files are copied as-is.
+- **Drag an image straight off a webpage** (no local file, just an `<img>` you drag out of a browser tab) — the same way you can drop an image into Claude's chat. This is handled via Windows' "virtual file" drag data, not a real file path.
 - **Ctrl+V** while the window is focused pastes a screenshot (or copied files) from the clipboard and saves it as PNG.
 - **Ctrl+Alt+V** works globally, even while the app is minimized to the system tray — take a screenshot (e.g. with `PrtScn` or the Snipping Tool), then hit the hotkey from anywhere.
 - Files are saved to a folder you choose (default: `Pictures\ImageSaver`), with automatic timestamped names and collision-safe numbering.
